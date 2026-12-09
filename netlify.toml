@@ -6,7 +6,7 @@
 # screenshots, reference images, the .mp4 and node_modules were all downloadable.
 [build]
   publish = "dist"
-  command = "rm -rf dist && mkdir dist && cp -R index.html robots.txt css js fonts dist/ && rm -f dist/fonts/README.txt"
+  command = "rm -rf dist && mkdir dist && cp -R index.html robots.txt _headers css js fonts dist/ && rm -f dist/fonts/README.txt"
 
 [build.environment]
   # nothing to install for the static site (playwright is a local QA dev tool only)
