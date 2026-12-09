@@ -1,7 +1,7 @@
 {
   "name": "xavro-final",
   "version": "1.0.0",
-  "description": "",
+  "description": "XAVRO static site. Playwright is a dev-only QA tool (qa/*.mjs); nothing is built or installed for deploy.",
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"
@@ -10,7 +10,8 @@
   "author": "",
   "license": "ISC",
   "type": "commonjs",
-  "dependencies": {
+  "private": true,
+  "devDependencies": {
     "playwright": "^1.60.0"
   }
 }

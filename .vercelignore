@@ -1,0 +1,13 @@
+# ALLOW-LIST deploy: Vercel publishes ONLY the files the site needs.
+# Without this file Vercel served the ENTIRE repo as public static files —
+# client-business-details.md, CLAUDE.md, review docs, QA scripts, screenshots,
+# reference images, the screen-recording .mp4 and node_modules were all downloadable
+# at https://<site>/<filename>.
+/*
+!index.html
+!robots.txt
+!vercel.json
+!css
+!js
+!fonts
+fonts/README.txt

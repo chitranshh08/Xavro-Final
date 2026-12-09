@@ -81,6 +81,27 @@
   if (SAFARI) document.documentElement.classList.add("is-safari");
   window.__XAVRO_SAFARI = SAFARI; /* exposed for QA introspection */
 
+  /* LOWFX = desktop devices that can't hold a smooth frame rate on the full effects (integrated
+     GPUs, 4K/5K screens, battery-saver, hardware acceleration off). Same look, but the filtered
+     veil strokes / grain / animated blurs are dropped and the idle breathe is frozen (CSS
+     `html.is-lowfx` block). Entered automatically by the frame-rate governor below, remembered
+     for the browser session, or forced for testing with ?fx=lite (and ?fx=full to disable). */
+  var FX_PARAM = (/[?&]fx=(lite|full)\b/.exec(location.search) || [])[1] || "";
+  var LOWFX = SAFARI;
+  function enterLowFx(reason) {
+    if (LOWFX) return;
+    LOWFX = true;
+    gBreathe = gDrift = gGlow = 0;
+    document.documentElement.classList.add("is-lowfx");
+    window.__XAVRO_LOWFX = reason;
+    try { if (reason === "auto") sessionStorage.setItem("xavro_fx", "lite"); } catch (e) {}
+  }
+  if (!LITE && !REDUCED && FX_PARAM !== "full") {
+    var fxSaved = "";
+    try { fxSaved = sessionStorage.getItem("xavro_fx") || ""; } catch (e) {}
+    if (FX_PARAM === "lite" || fxSaved === "lite") { LOWFX = true; document.documentElement.classList.add("is-lowfx"); window.__XAVRO_LOWFX = FX_PARAM ? "forced" : "remembered"; }
+  }
+
   /* =====================================================================
      CTA TARGET — the site's only conversion action (Calendly booking link).
      An http(s) URL automatically opens in a new tab with safe rel attributes.
@@ -99,6 +120,7 @@
   var rbSheen  = document.getElementById("ribbonSheenPath");
   var rbRim    = document.getElementById("ribbonRimPath");
   var rbSpec   = document.getElementById("ribbonSpecPath");
+  var stage   = document.getElementById("stage");
   var cardEls = Array.prototype.slice.call(document.querySelectorAll("#cards .card"));
   var stateEls = Array.prototype.slice.call(document.querySelectorAll("#cards .card__state"));
   var vlink   = document.getElementById("vlink");
@@ -406,6 +428,19 @@
     veil.style.setProperty("--vglow", s.vglow.toFixed(3));
     veil.style.setProperty("--vdark", s.vdark.toFixed(3));
   }
+  /* PERF: last value written per card. Custom-property writes invalidate the card subtree's
+     style + paint (box-shadow, gradients, text), so they are skipped when unchanged — on idle
+     breathing frames only the compositor-friendly transform changes. */
+  var cardCache = [{}, {}, {}, {}, {}];
+  function setCardProp(i, k, v) {
+    var c = cardCache[i];
+    if (c[k] === v) return;
+    c[k] = v;
+    if (k === "op") cardEls[i].style.opacity = v;
+    else if (k === "z") cardEls[i].style.zIndex = v;
+    else if (k === "tf") cardEls[i].style.transform = v;
+    else cardEls[i].style.setProperty(k, v);
+  }
   function applyCards(states, life) {
     /* cards inherit the veil's breathe/float so they read as sitting ON the surface,
        not pasted over it. `life` damps it (≈0 when detached / static). */
@@ -413,14 +448,14 @@
     var dy = gDrift * 7 * life;
     var ds = gBreathe * 0.01 * life;
     for (var i = 0; i < 5; i++) {
-      var s = states[i], el = cardEls[i];
+      var s = states[i];
       var cy = s.y + dy * (0.7 + i * 0.06);
-      el.style.transform = "translate3d(" + s.x.toFixed(1) + "px," + cy.toFixed(1) + "px,0) rotate(" + s.rot.toFixed(2) + "deg) scale(" + (s.sc * (1 + ds)).toFixed(3) + ")";
-      el.style.opacity = s.op.toFixed(3);
-      el.style.zIndex = s.z;
-      el.style.setProperty("--cdim", s.dim.toFixed(3));
-      el.style.setProperty("--cdetail", s.det.toFixed(3));
-      el.style.setProperty("--cmode", (s.mode || 0).toFixed(3));
+      setCardProp(i, "tf", "translate3d(" + s.x.toFixed(1) + "px," + cy.toFixed(1) + "px,0) rotate(" + s.rot.toFixed(2) + "deg) scale(" + (s.sc * (1 + ds)).toFixed(3) + ")");
+      setCardProp(i, "op", s.op.toFixed(3));
+      setCardProp(i, "z", String(s.z));
+      setCardProp(i, "--cdim", s.dim.toFixed(3));
+      setCardProp(i, "--cdetail", s.det.toFixed(3));
+      setCardProp(i, "--cmode", (s.mode || 0).toFixed(3));
     }
   }
 
@@ -428,7 +463,7 @@
   function updateLink(delivP, op) {
     if (op <= 0.01) { vlink.style.opacity = "0"; return; }
     var active = clamp(Math.round(delivP * 4), 0, 4);
-    var r = cardEls[active].getBoundingClientRect();
+    var r = rectCards[active] || cardEls[active].getBoundingClientRect();
     var cx = r.left + r.width * 0.5, cy = r.top + r.height * 0.5;
     /* anchor on the veil body, to the right of the stack */
     var ax = vw * 0.5 + (cur.vx / 100 * vw) + vw * 0.17;
@@ -453,15 +488,15 @@
       var rp = clamp((pp - (0.10 + i * 0.13)) / 0.14, 0, 1);
       var dl = dlinks[i];
       if (rp <= 0.01 || !auditRows[i]) { dl.style.opacity = "0"; continue; }
-      var rr = auditRows[i].getBoundingClientRect();
-      var rc = cardEls[i].getBoundingClientRect();
+      var rr = rectRows[i] || auditRows[i].getBoundingClientRect();
+      var rc = rectCards[i] || cardEls[i].getBoundingClientRect();
       var sx = rr.right + 8, sy = rr.top + rr.height * 0.5;
       var ex = rc.left + rc.width * 0.18, ey = rc.top + rc.height * 0.5;
       var dx = ex - sx, dy = ey - sy;
       var len = Math.sqrt(dx * dx + dy * dy);
       var ang = Math.atan2(dy, dx) * 180 / Math.PI;
       var draw = smooth(rp); /* node travels toward the card as the line draws in */
-      var cardOp = parseFloat(cardEls[i].style.opacity);
+      var cardOp = parseFloat(cardCache[i].op);
       if (isNaN(cardOp)) cardOp = 1;
       dl.style.left = sx.toFixed(1) + "px";
       dl.style.top = sy.toFixed(1) + "px";
@@ -499,20 +534,43 @@
   /* ---------- main render ---------- */
   /* `sy` is the SMOOTHED scroll position (lerped toward the real scrollY) so the whole
      stage moves with a premium, heavy inertia rather than snapping to raw scroll. */
-  function render(sy) {
-    var docH = document.documentElement.scrollHeight - vh;
-    document.documentElement.style.setProperty("--scroll", (docH > 0 ? clamp(sy / docH, 0, 1) : 0).toFixed(4));
+  /* connector rects, read at the START of a frame (before any style write) so reading them
+     never forces a synchronous style/layout pass. They reflect last frame's positions — a
+     1-frame lag that is invisible, versus a forced layout on every scrolled frame. */
+  var rectRows = [], rectCards = [];
+  function snapshotRects(k) {
+    rectRows.length = 0; rectCards.length = 0;
+    if (k !== IDX.diagnosis && k !== IDX.deliverables) return;
+    for (var i = 0; i < 5; i++) {
+      rectCards[i] = cardEls[i].getBoundingClientRect();
+      if (auditRows[i]) rectRows[i] = auditRows[i].getBoundingClientRect();
+    }
+  }
 
-    /* publish the time-based life to the veil subtree (veil + its glow inherit these) —
-       runs EVERY frame so the stage breathes even when the user isn't scrolling. */
-    veil.style.setProperty("--veil-breathe", gBreathe.toFixed(4));
-    veil.style.setProperty("--veil-drift", gDrift.toFixed(4));
-    veil.style.setProperty("--glow-pulse", gGlow.toFixed(4));
+  var lastGlowSet = "";
+  var innerCache = [];
+  function render(sy) {
+    var scrolled = Math.abs(sy - lastSY) > 0.4;
+    if (scrolled) snapshotRects(ck); /* reads first … */
+
+    /* publish the time-based life to the veil subtree (veil + its glow inherit these). On
+       LOWFX these are frozen at 0, so they are written once and then skipped. */
+    var gs = gBreathe.toFixed(4) + gDrift.toFixed(4) + gGlow.toFixed(4);
+    if (gs !== lastGlowSet) {
+      lastGlowSet = gs;
+      veil.style.setProperty("--veil-breathe", gBreathe.toFixed(4));
+      veil.style.setProperty("--veil-drift", gDrift.toFixed(4));
+      veil.style.setProperty("--glow-pulse", gGlow.toFixed(4));
+    }
 
     /* SCROLL-DEPENDENT work only when the (smoothed) scroll actually moved — keeps idle
        breathing frames cheap (no section-subtree recalcs, no veil-pose rewrites). */
-    if (Math.abs(sy - lastSY) > 0.4) {
+    if (scrolled) {
       lastSY = sy;
+      /* … then writes. --scroll only drives .atmos__navy, so it is set on the stage, not
+         :root — a :root custom-property change restyles the ENTIRE document. */
+      var docH = document.documentElement.scrollHeight - vh;
+      stage.style.setProperty("--scroll", (docH > 0 ? clamp(sy / docH, 0, 1) : 0).toFixed(4));
 
       /* TEXT LIFETIME — from each sticky inner's viewport-top, computed from cached layout
          (starts/ranges), not getBoundingClientRect (no layout thrash). enter: reveals on
@@ -525,10 +583,16 @@
         var exit  = (i === LAST) ? 0 : smooth(clamp((-rt - 0.05 * vh) / (0.52 * vh), 0, 1));
         var pp = clamp((sy - starts[i]) / ranges[i], 0, 1);
         pVals[i] = pp;
-        var st = inners[i].style;
-        st.setProperty("--rv", enter.toFixed(4));
-        st.setProperty("--gx", exit.toFixed(4));
-        st.setProperty("--pp", pp.toFixed(4));
+        /* skip unchanged writes: off-screen sections sit at fixed 0/1 values, and every
+           custom-property write restyles that whole section subtree */
+        var key = enter.toFixed(4) + exit.toFixed(4) + pp.toFixed(4), ic = innerCache[i];
+        if (ic !== key) {
+          innerCache[i] = key;
+          var st = inners[i].style;
+          st.setProperty("--rv", enter.toFixed(4));
+          st.setProperty("--gx", exit.toFixed(4));
+          st.setProperty("--pp", pp.toFixed(4));
+        }
       }
 
       /* global phase index + frac across full section spans */
@@ -715,11 +779,40 @@
   }
 
   var lastRenderedY = NaN; /* LITE: last position we actually rendered, to skip idle frames */
-  function frame() {
+
+  /* ---------- frame-rate governor (desktop, full-FX only) ----------
+     Counts frames in ~1s wall-clock windows once the loader is gone. If this device averages
+     under ~45 fps for two consecutive windows, switch to LOWFX for the rest of the session.
+     A gap over 1s (tab switch, devtools, sleep) resets the window so it can't trigger it. */
+  var govFrames = 0, govT0 = 0, govBad = 0, govDone = false, govStart = 0;
+  function governor(dt, now) {
+    if (govDone) return;
+    if (LOWFX || LITE || FX_PARAM === "full") { govDone = true; return; }
+    if (body.classList.contains("is-loading")) return;
+    if (!govStart) { govStart = now; return; }
+    if (now - govStart < 600) return;          /* let the hero reveal transitions settle */
+    if (dt > 1000 || !govT0) { govT0 = now; govFrames = 0; return; }
+    govFrames++;
+    var span = now - govT0;
+    if (span < 1000) return;
+    var fps = govFrames * 1000 / span;
+    govT0 = now; govFrames = 0;
+    if (fps < 45) govBad++; else govBad = 0;
+    if (govBad >= 2) { govDone = true; enterLowFx("auto"); }
+    else if (now - govStart > 12000) govDone = true; /* proven smooth: stop measuring */
+  }
+
+  var lastNow = 0;
+  function frame(now) {
     if (!running) return;
-    /* __XAVRO_INSTANT lets QA/screenshot tooling snap the eased scroll (headless rAF is
-       throttled, so the lerp won't settle in a capture window). No effect for real users. */
-    var ease = window.__XAVRO_INSTANT ? 1 : 0.085;
+    now = now || performance.now();
+    var dt = lastNow ? now - lastNow : 16.7;
+    lastNow = now;
+    governor(dt, now);
+    /* Frame-rate-INDEPENDENT easing: 0.085 per 60Hz frame, scaled to the real frame time.
+       The old fixed per-frame factor made the scroll catch-up twice as slow at 30fps — so a
+       device that was already dropping frames ALSO felt sluggish/heavy (lag compounding). */
+    var ease = window.__XAVRO_INSTANT ? 1 : 1 - Math.pow(1 - 0.085, Math.min(dt, 100) / 16.667);
     currentY += (targetY - currentY) * ease;
     var moving = Math.abs(targetY - currentY) >= 0.35;
     if (!moving) currentY = targetY;
@@ -729,10 +822,10 @@
          and we only spend a frame while the scroll is actually moving (plus one settle frame), so
          an idle iPad does ~zero work. */
       if (moving || currentY !== lastRenderedY) { renderLite(currentY); lastRenderedY = currentY; }
-    } else if (SAFARI) {
-      /* desktop Safari: full veil + cards (the filter-free `.is-safari` variant), but freeze the
+    } else if (LOWFX) {
+      /* desktop Safari / low-FX: full veil + cards (the filter-free variant), but freeze the
          continuous breathe (gBreathe/gDrift/gGlow stay 0) and only render while scrolling — so an
-         idle Mac does ~zero work instead of re-compositing the veil every frame. */
+         idle machine does ~zero work instead of re-compositing the veil every frame. */
       if (moving || currentY !== lastRenderedY) { render(currentY); lastRenderedY = currentY; }
     } else {
       var t = performance.now() * 0.001;
@@ -743,7 +836,7 @@
     }
     requestAnimationFrame(frame);
   }
-  function startLoop() { if (!running) { running = true; requestAnimationFrame(frame); } }
+  function startLoop() { if (!running) { running = true; lastNow = 0; requestAnimationFrame(frame); } }
   function stopLoop() { running = false; }
 
   /* ---------- boot wiring ---------- */
@@ -843,6 +936,7 @@
         box.textContent =
           "XAVRO debug\n" +
           "LITE: " + (window.__XAVRO_LITE ? "ON ✓" : "OFF ✗") + "\n" +
+          "LOWFX: " + (document.documentElement.classList.contains("is-lowfx") ? "ON (" + (window.__XAVRO_LOWFX || "safari") + ")" : "off") + "\n" +
           "FPS: " + fps + "   min: " + lo + "\n" +
           "DPR: " + (window.devicePixelRatio || 1) + "\n" +
           "viewport: " + window.innerWidth + " x " + window.innerHeight + "\n" +
