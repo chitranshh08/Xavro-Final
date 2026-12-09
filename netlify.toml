@@ -1,0 +1,41 @@
+# XAVRO is hosted on NETLIFY (xavro.co → xavro.netlify.app). vercel.json / .vercelignore are NOT
+# read by Netlify — this file is the live config.
+#
+# Publish an ALLOW-LISTED folder only. Publishing the repo root made every file public:
+# https://xavro.co/client-business-details.md, /CLAUDE.md, review docs, qa scripts,
+# screenshots, reference images, the .mp4 and node_modules were all downloadable.
+[build]
+  publish = "dist"
+  command = "rm -rf dist && mkdir dist && cp -R index.html robots.txt css js fonts dist/ && rm -f dist/fonts/README.txt"
+
+[build.environment]
+  # nothing to install for the static site (playwright is a local QA dev tool only)
+  NPM_FLAGS = "--omit=dev"
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests"
+    # No includeSubDomains/preload: other xavro.co subdomains (e.g. Google Workspace) must not be forced to HTTPS by this site.
+    Strict-Transport-Security = "max-age=31536000"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Cross-Origin-Opener-Policy = "same-origin"
+    X-Permitted-Cross-Domain-Policies = "none"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()"
+
+# css/js are referenced with a ?v= cache-buster in index.html — bump it on every change.
+[[headers]]
+  for = "/css/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+[[headers]]
+  for = "/js/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+[[headers]]
+  for = "/fonts/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

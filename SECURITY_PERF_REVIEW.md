@@ -13,25 +13,41 @@ Three render paths: **full** (desktop Chrome/Edge/Firefox), **Safari desktop** (
 
 | # | Finding | Severity | Status |
 |---|---------|----------|--------|
-| 1 | **Whole repo was deployed as public static files.** No `.vercelignore`, so `client-business-details.md` (client brief), `CLAUDE.md`, review docs, `qa/` scripts, ~500 MB of screenshots/reference images, `mac issue.mp4` and `node_modules/` were all downloadable at `https://<site>/<path>`. | High | **Fixed** — allow-list `.vercelignore` (only `index.html`, `css/`, `js/`, `fonts/`, `robots.txt`, `vercel.json`). |
+| 1 | **Whole repo was deployed as public static files** (confirmed live on xavro.co). Netlify published the repo root, so `client-business-details.md` (client brief), `CLAUDE.md`, review docs, `qa/` scripts, ~500 MB of screenshots/reference images, `mac issue.mp4` and `node_modules/` were all downloadable at `https://<site>/<path>`. | High | **Fixed** — `netlify.toml` publishes an allow-listed `dist/` (also `.vercelignore` for Vercel): only `index.html`, `css/`, `js/`, `fonts/`, `robots.txt`, `vercel.json`). |
 | 2 | **GitHub repo is public** and contains the client brief and internal docs (and they stay in git history). | High | **Owner action** — make the repo private (GitHub → Settings → Danger Zone → Change visibility). |
 | 3 | `canonical`, `og:url`, `og:image`, `twitter:image` pointed at `https://YOUR-DOMAIN.com`, a **real third-party site**. Google was told the page's canonical copy lives on a stranger's domain, and link previews fetched images from their server. | Medium | **Fixed** — removed. Re-add with the real domain (template comment left in `index.html`). |
 | 4 | `node_modules/` committed to git; `playwright` listed as a runtime dependency, so Vercel may try to install it on deploy. | Low | **Fixed** — untracked + `.gitignore`; moved to `devDependencies`; `"private": true`. |
 | 5 | Headers: CSP/HSTS/nosniff/frame-deny were already good. Added `Cross-Origin-Opener-Policy: same-origin`, `X-Permitted-Cross-Domain-Policies: none`, `payment=()`/`usb=()` in Permissions-Policy. | Low | **Fixed** — verified: no CSP violations, fonts load, zero console errors under the real headers. |
 | 6 | JS: no `innerHTML`/`eval`, text only via `textContent`, external CTA has `rel="noopener noreferrer"`, no secrets anywhere in git history. | — | OK |
 
-### "Security warning / stoppage" users see
-The code cannot cause a browser security interstitial. Likely sources, by symptom:
-- **"Log in to Vercel" page** → the shared link is a *unique deployment URL*
-  (`xavro-final-<hash>-chitransh-sankhlas-projects.vercel.app`). Those are protected by
-  Vercel Authentication. Share the production domain instead, or Vercel → Project → Settings →
-  Deployment Protection.
-- **"Vercel Security Checkpoint / verifying your browser"** → Vercel Firewall
-  Attack Challenge Mode or bot protection is on. Vercel → Project → Firewall.
-- **Red "Dangerous site / Deceptive site ahead"** → Google Safe Browsing flag. Check
-  transparencyreport.google.com/safe-browsing/search, then request a review in Google Search Console.
-- Note: `xavro-final.vercel.app` and all recorded deployment URLs currently return
-  `DEPLOYMENT_NOT_FOUND` (checked 2026-12-09). The project was removed or renamed on Vercel.
+### ROOT CAUSE of the "security stoppage": invalid TLS certificate on xavro.co  (Critical)
+Live setup (checked 2026-12-09): DNS is at **Cloudflare** (DNS-only), hosting is **Netlify**
+(site `xavro.netlify.app`). `https://xavro.co` and `https://www.xavro.co` present Netlify's
+default certificate `CN=*.netlify.app`, which does not cover xavro.co. Every browser shows
+**"Your connection is not private" (NET::ERR_CERT_COMMON_NAME_INVALID)** before the site loads.
+
+Why: Cloudflare has fixed A records `13.52.188.95`, `52.52.192.191` for `@` and `www`. Those
+aren't Netlify's apex load balancer (`75.2.60.5`) or a CNAME to `xavro.netlify.app`, so
+Netlify's DNS verification fails and it never provisions the Let's Encrypt cert for xavro.co.
+
+**Fix (owner, ~10 min + propagation):**
+1. Cloudflare → xavro.co → DNS: delete the `A @` and `A www` records.
+2. Add `CNAME @ → xavro.netlify.app` and `CNAME www → xavro.netlify.app`, both **DNS only (grey cloud)**.
+   Cloudflare flattens the apex CNAME automatically. Leave the Google TXT/MX records alone.
+3. Netlify → site → Domain management: make sure `xavro.co` (primary) and `www.xavro.co` are listed.
+   Then HTTPS → **Verify DNS configuration** → **Provision certificate**.
+4. Verify: `https://xavro.co` loads with a padlock, and the certificate is issued to xavro.co (Let's Encrypt).
+5. If the Cloudflare proxy (orange cloud) is ever turned on: SSL/TLS mode **Full (strict)**,
+   and add the proxy only after Netlify has issued its certificate.
+
+### Hosting config
+- Netlify ignores `vercel.json` / `.vercelignore`, so the live site had **no CSP or security headers**
+  and served the whole repo (`/client-business-details.md` and `/CLAUDE.md` returned 200).
+  **Fixed** with `netlify.toml`: publishes an allow-listed `dist/` (5 files) and sets the headers.
+  This only takes effect if the Netlify site deploys from this GitHub repo. If it was a drag-and-drop
+  deploy, upload just `index.html`, `robots.txt`, `css/`, `js/`, `fonts/`.
+- The Vercel project is gone (all `*.vercel.app` URLs return `DEPLOYMENT_NOT_FOUND`). `vercel.json`
+  and `.vercelignore` are kept only in case the site moves back.
 
 ## Performance: "lags on my device, fine on others"
 Root cause: the **full** desktop path repainted heavy GPU effects **every frame, forever**,
