@@ -151,9 +151,10 @@ img, svg { display: block; }
      Kept very faint + very broad so it reads as ambient light, never a discrete blob —
      the main cobalt bloom comes from .atmos__navy at frame scale. */
   opacity: calc(var(--vglow) * (0.55 + (var(--glow-pulse) + 1) * 0.05));
-  /* radial-gradient is already soft; a 46px blur is plenty and far cheaper for Safari's GPU
-     than the old 95px (which can be clamped/dropped, killing the bloom). */
-  filter: blur(46px);
+  /* PERF: no CSS blur. This layer is ~2400px square and its transform/opacity change every
+     frame, so `filter: blur(46px)` forced a full re-blur on every frame (measured as the single
+     most expensive paint on the page — the lag on weaker GPUs / high-res screens). The radial
+     gradient already fades to transparent at 82%, so the blur was visually redundant. */
   transform: translate3d(calc(var(--veil-drift) * -8px), calc(var(--veil-breathe) * 7px), 0)
              scale(calc(1 + (var(--glow-pulse) + 1) * 0.03));
   will-change: transform, opacity;
@@ -184,7 +185,10 @@ img, svg { display: block; }
 .rb--glow {
   stroke: url(#ribbonGlowGrad);
   filter: url(#ribbonGlow);
-  opacity: calc(var(--vglow) * (0.18 + (var(--glow-pulse) + 1) * 0.03) - var(--vdark) * 0.3);
+  /* PERF: scroll-driven only (no --glow-pulse). A per-frame opacity change on an SVG child
+     repaints the whole 150vh SVG and re-runs both feGaussianBlur filters every idle frame.
+     0.21 = the old pulse's mean value, so the resting look is unchanged. */
+  opacity: calc(var(--vglow) * 0.21 - var(--vdark) * 0.3);
 }
 .rb--shadow { stroke: #000; opacity: 0.5; filter: url(#ribbonBlur); }
 /* underside thickness — neutral-dark (NOT blue) so it never reads as a light line on the edge */
@@ -1051,10 +1055,28 @@ body:not(.is-loading) .loader__inner { transform: translate3d(7vw, -1vh, 0) scal
    keep the full filtered, glowing, breathing veil. (iOS Safari hides the veil via the LITE block.)
    ================================================================= */
 html.is-safari .rb--glow,
-html.is-safari .rb--shadow { display: none; }       /* the two SVG-filtered strokes: white line + lag */
-html.is-safari .veil__glow { filter: none; }         /* cobalt bloom without the CSS blur */
-html.is-safari .grain { display: none; }             /* full-screen soft-light blend animating forever */
-html.is-safari .atmos__haze { filter: none; animation: none; } /* no animated GPU blur */
+html.is-safari .rb--shadow,
+html.is-lowfx .rb--glow,
+html.is-lowfx .rb--shadow { display: none; }       /* the two SVG-filtered strokes: white line + lag */
+html.is-safari .grain,
+html.is-lowfx .grain { display: none; }             /* full-screen soft-light blend animating forever */
+html.is-safari .atmos__haze,
+html.is-lowfx .atmos__haze { filter: none; animation: none; } /* no animated GPU blur */
+
+/* =================================================================
+   LOW-FX (adaptive) — JS adds html.is-lowfx when this device can't hold a smooth frame rate
+   on the full effects (weak/integrated GPU, 4K/5K screen, browser battery-saver, hardware
+   acceleration off), or when forced via ?fx=lite. Same look, minus the costly paints: the
+   filter-free veil above, plus no per-frame text blur during reveals and lighter card shadows.
+   ================================================================= */
+html.is-lowfx .line__ink,
+html.is-lowfx .accent,
+html.is-lowfx .copy { filter: none !important; }
+html.is-lowfx .card {
+  box-shadow:
+    0 8px 18px -5px rgba(0,0,0,0.74),
+    inset 0 1px 0 rgba(150,178,240,0.09);
+}
 
 /* =================================================================
    REDUCED MOTION

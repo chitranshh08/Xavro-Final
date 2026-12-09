@@ -8,24 +8,26 @@
   <meta name="description" content="You coach. We handle the content. XAVRO turns scattered posting into a monthly content system for fitness coaches — Reels, carousels, captions, strategy, calendar." />
   <meta name="robots" content="index, follow" />
 
-  <!-- TODO before launch: replace https://YOUR-DOMAIN.com with your real production domain. -->
-  <link rel="canonical" href="https://YOUR-DOMAIN.com/" />
+  <!-- canonical / og:url / og:image intentionally omitted until the real production domain is
+       known. They previously pointed at https://YOUR-DOMAIN.com — a real third-party site — which
+       told Google this page's "real" copy lives on a stranger's domain and made link previews
+       fetch from their server. When the domain is live, add back (absolute URLs on YOUR domain):
+         <link rel="canonical" href="https://DOMAIN/" />
+         <meta property="og:url" content="https://DOMAIN/" />
+         <meta property="og:image" content="https://DOMAIN/og-image.png" />  (1200x630)
+         <meta name="twitter:image" content="https://DOMAIN/og-image.png" /> -->
 
   <!-- Favicon: inline SVG (no binary asset needed); avoids a 404 on /favicon.ico -->
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='6'%20fill='%230B0B0F'/%3E%3Cpath%20d='M9%209%20L23%2023%20M23%209%20L9%2023'%20stroke='%236f96ec'%20stroke-width='3'%20stroke-linecap='round'/%3E%3C/svg%3E" />
 
-  <!-- Open Graph / Twitter: controls the preview when this link is shared on Instagram, etc.
-       TODO before launch: set og:url + a real 1200x630 og:image on your production domain. -->
+  <!-- Open Graph / Twitter: controls the preview when this link is shared on Instagram, etc. -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="XAVRO" />
   <meta property="og:title" content="XAVRO — Done-for-you Instagram content for fitness coaches" />
   <meta property="og:description" content="You coach. We handle the content. XAVRO turns scattered posting into a monthly content system for fitness coaches." />
-  <meta property="og:url" content="https://YOUR-DOMAIN.com/" />
-  <meta property="og:image" content="https://YOUR-DOMAIN.com/og-image.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="XAVRO — Done-for-you Instagram content for fitness coaches" />
   <meta name="twitter:description" content="You coach. We handle the content. We turn scattered posting into a monthly content system for fitness coaches." />
-  <meta name="twitter:image" content="https://YOUR-DOMAIN.com/og-image.png" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -33,7 +35,7 @@
 
   <!-- ?v= is a cache-buster: bump it whenever you change the file so the immutable
        cache in vercel.json serves the new asset instead of a stale copy. -->
-  <link rel="stylesheet" href="css/styles.css?v=6" />
+  <link rel="stylesheet" href="css/styles.css?v=7" />
 </head>
 <body class="is-loading">
 
@@ -375,6 +377,6 @@
 
   </main>
 
-  <script src="js/main.js?v=7"></script>
+  <script src="js/main.js?v=8"></script>
 </body>
 </html>
